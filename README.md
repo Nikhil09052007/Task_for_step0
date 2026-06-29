@@ -1,154 +1,193 @@
 # Trader Performance vs Market Sentiment
-### Data Science / Analytics Intern — Round-0 Assignment | Primetrade.ai
+
+**Primetrade.ai — Data Science / Analytics Intern, Round-0 Assignment**
+**Author:** Nikhil Pandey
 
 ---
 
-## Objective
+## Overview
 
-Analyze how **Bitcoin Market Sentiment (Fear/Greed)** relates to **trader behavior and performance** on Hyperliquid. The goal is to uncover patterns that could inform smarter trading strategies.
+This project analyzes how Bitcoin market sentiment (Fear/Greed Index) relates to trader behavior
+and performance on the Hyperliquid decentralized exchange. The analysis covers 211,224 trade
+execution records merged with 2,644 daily sentiment labels to answer four analytical questions
+and produce two actionable trading strategy recommendations.
 
 ---
 
 ## Project Structure
 
 ```
-├── analysis.ipynb        # Main notebook with full analysis
-├── fear_greed_index.csv  # Bitcoin Fear/Greed dataset
-├── historical_data.csv   # Hyperliquid trader data
-├── README.md             # This file
+trader-sentiment-analysis/
+│
+├── data/
+│   ├── fear_greed_index.csv        Bitcoin Fear/Greed Index (2,644 rows)
+│   └── historical_data.csv         Hyperliquid trader executions (211,224 rows)
+│
+├── src/
+│   ├── loader.py                   Dataset loading, timestamp parsing, validation
+│   ├── features.py                 All feature engineering and metric derivation
+│   ├── analysis.py                 Aggregation query functions (Q1 – Q4)
+│   ├── charts.py                   Chart generation (6 PNGs, saved to outputs/)
+│   └── pipeline.py                 CLI entry point — runs the entire workflow
+│
+├── notebooks/
+│   └── analysis.ipynb              Full analysis notebook with narrative
+│
+├── dashboard/
+│   └── dashboard.html              Self-contained HTML dashboard (open in browser)
+│
+├── outputs/
+│   ├── charts/                     Generated chart PNGs (auto-created on run)
+│   └── tables/                     Summary CSV (auto-created on run)
+│
+├── requirements.txt
+└── README.md
 ```
 
 ---
 
 ## Datasets
 
-### 1. Bitcoin Market Sentiment (Fear/Greed)
-- **File:** `fear_greed_index.csv`
-- **Rows:** 2,644 | **Columns:** 4
-- **Columns:** `timestamp`, `value`, `classification`, `date`
-- **Sentiment labels:** Extreme Fear, Fear, Neutral, Greed, Extreme Greed
+### 1. Bitcoin Fear/Greed Index
 
-### 2. Hyperliquid Trader Data
-- **File:** `historical_data.csv`
+- **File:** `data/fear_greed_index.csv`
+- **Rows:** 2,644 | **Columns:** 4
+- **Fields:** `timestamp` (Unix epoch), `value` (0–100), `classification`, `date`
+- **Labels:** Extreme Fear, Fear, Neutral, Greed, Extreme Greed
+
+### 2. Hyperliquid Historical Trader Data
+
+- **File:** `data/historical_data.csv`
 - **Rows:** 211,224 | **Columns:** 16
-- **Key columns:** `Account`, `Coin`, `Execution Price`, `Size USD`, `Side`, `Timestamp IST`, `Closed PnL`, `Fee`
+- **Key fields:** `Account`, `Coin`, `Size USD`, `Side`, `Timestamp IST`, `Closed PnL`, `Fee`
+- **Note:** Leverage column not present. Position size USD used as an exposure proxy.
 
 ---
 
-## Setup & How to Run
+## Setup
 
-### Requirements
-
-Install the required libraries:
+### 1. Clone or download the repository
 
 ```bash
-pip install pandas numpy matplotlib seaborn
+git clone https://github.com/Nikhil09052007/TRADER_SEMTIMENT_ANALYSIS.git
+cd trader-sentiment-analysis
 ```
 
-Or install from requirements file:
+### 2. Install dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### Requirements.txt contents
-
-```
-pandas
-numpy
-matplotlib
-seaborn
-```
-
-### Running the Notebook
-
-1. Clone or download this repository
-2. Place both CSV files in the same folder as `analysis.ipynb`
-3. Open the notebook:
+Or manually:
 
 ```bash
-jupyter notebook analysis.ipynb
+pip install pandas numpy matplotlib seaborn jupyter
 ```
 
-4. Run all cells from top to bottom:
-   - **Kernel → Restart & Run All**
+### 3. Run the full pipeline (command line)
+
+```bash
+python src/pipeline.py
+```
+
+This runs the complete workflow in sequence: load → validate → engineer features → analyze → save tables → generate charts.
+All outputs are written to `outputs/`.
+
+### 4. Run the notebook
+
+```bash
+jupyter notebook notebooks/analysis.ipynb
+```
+
+Select **Kernel → Restart & Run All** to execute all cells.
+
+### 5. Open the dashboard
+
+Open `dashboard/dashboard.html` in any web browser. No server required — it is fully self-contained.
+All charts are embedded as base64 images.
 
 ---
 
-## Methodology
+## Pipeline Overview
 
-### Part A — Data Preparation
-
-- Loaded both datasets and documented shape, missing values, and duplicates
-- **No missing values or duplicates** found in either dataset
-- Converted timestamps:
-  - `Timestamp IST` (format: `DD-MM-YYYY HH:MM`) → date using `pd.to_datetime` with `format='%d-%m-%Y %H:%M'`
-  - `timestamp` (Unix epoch in seconds) → date using `pd.to_datetime` with `unit='s'`
-- Aggregated trader data to **daily level** per account
-- Computed key metrics:
-  - Daily PnL per trader
-  - Win rate (winning trades / total trades)
-  - Average trade size (USD)
-  - Number of trades per day
-  - Long/Short ratio (Buy count / Sell count)
-  - Drawdown proxy (cumulative PnL − rolling max)
-- Merged both datasets on `date` column for Part B analysis
+```
+data/fear_greed_index.csv
+data/historical_data.csv
+        |
+        v
+src/loader.py
+    load_fear_greed()       -- Unix epoch -> YYYY-MM-DD
+    load_trader_data()      -- DD-MM-YYYY HH:MM -> YYYY-MM-DD
+    validate()              -- shape, missing, duplicates
+        |
+        v
+src/features.py
+    build_daily_metrics()   -- aggregate to (date, Account)
+    add_win_rate()          -- win_trades / num_trades
+    add_long_short_ratio()  -- Buy / (Sell + 1), Laplace smoothed
+    add_drawdown()          -- cum_pnl - rolling_max
+    merge_sentiment()       -- left join on date
+    assign_segments()       -- freq_segment, winner_segment (median split)
+        |
+        v
+src/analysis.py
+    performance_by_sentiment()   -- Q1: PnL, win rate, drawdown
+    behavior_by_sentiment()      -- Q2: frequency, size, L/S ratio
+    freq_segment_win_rate()      -- Insight 2
+    winner_segment_pnl()         -- Insight 3
+    summary_table()              -- master summary
+        |
+        v
+src/charts.py                    -- 6 PNG charts saved to outputs/charts/
+        |
+        v
+outputs/
+    charts/01_performance_by_sentiment.png
+    charts/02_behavior_by_sentiment.png
+    charts/03_pnl_distribution.png
+    charts/04_win_rate_freq_segment.png
+    charts/05_pnl_winner_segment.png
+    charts/06_summary_heatmap.png
+    tables/summary_by_sentiment.csv
+```
 
 ---
 
-### Part B — Analysis
+## Key Findings
 
-**Q1: Does performance differ between Fear vs Greed days?**
-- Grouped daily metrics by sentiment label
-- Compared avg PnL, win rate, and drawdown across all 5 sentiment categories
-
-**Q2: Do traders change behavior based on sentiment?**
-- Analyzed trade frequency, position size, and long/short ratio by sentiment
-- Found traders are more long-biased during Greed and reduce position sizes during Fear
-
-**Q3: Trader Segments**
-- **Segment 1 — Frequent vs Infrequent:** Split at median avg daily trade count
-- **Segment 2 — Consistent Winners vs Inconsistent:** Split at median avg daily PnL
-
-**Q4: 3 Key Insights**
-- PnL distribution comparison: Fear vs Greed days
-- Win rate by trader segment across sentiments
-- Avg PnL by winner segment across sentiments
-
----
-
-## Key Insights
-
-| Insight | Finding |
-|---------|---------|
-| **Fear days ≠ bad days** | Avg PnL is actually positive on Fear days but drawdown is highest, meaning high volatility |
-| **Extreme Greed = highest win rate** | Traders win more individual trades during Extreme Greed (38.6% win rate vs 32.9% on Extreme Fear) |
-| **Greed brings worst drawdowns** | Avg drawdown on Greed days (-16,562 USD) is worse than Fear days, suggesting overconfidence |
-| **Frequent traders outperform on Greed** | High trade frequency + Greed sentiment = best win rate combination |
-| **Consistent winners are sentiment-resilient** | They maintain positive avg PnL even on Fear days unlike inconsistent traders |
+| Finding                                              | Detail                                                                        |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Fear days are not losing days                        | Avg PnL is positive even on Extreme Fear ($4,619), but drawdown is deepest    |
+| Extreme Greed = highest win rate                     | 38.6% win rate vs 32.97% on Extreme Fear                                      |
+| Greed brings the worst drawdowns                     | Avg drawdown of -$11,643 on Greed days — worse than Fear                     |
+| Trade frequency drops as sentiment rises             | 133 trades/day on Extreme Fear vs 76 on Extreme Greed                         |
+| Frequent traders outperform on every sentiment label | Higher frequency correlates with higher win rate across all regimes           |
+| Consistent Winners are sentiment-resilient           | Maintain positive avg PnL even on Fear days; Inconsistent traders go negative |
 
 ---
 
 ## Strategy Recommendations
 
-### Strategy 1 — Fear Days: Reduce Size, Keep Frequency
-> During **Fear / Extreme Fear** days, reduce individual position size by 30–40% but maintain trade frequency.
-- Reasoning: Drawdown is highest on Fear days but avg PnL remains positive — smaller positions limit downside while still capturing upside
+**Strategy 1 — Fear / Extreme Fear: Reduce position size, maintain frequency**
 
-### Strategy 2 — Greed Days: Winners Go Long, Inconsistent Traders Stay Neutral
-> During **Greed / Extreme Greed** days, Consistent Winner traders should increase long bias and position size. Inconsistent traders should reduce exposure.
-- Reasoning: Consistent winners thrive on Greed days. Inconsistent traders have their worst drawdowns during Greed, likely due to overconfidence and poor entries
+During Fear or Extreme Fear days, reduce individual position size by 30–40% while keeping
+normal trade frequency. The average outcome is still positive but path risk (drawdown) is
+elevated. Smaller positions limit the damage of losing trades without abandoning the strategy.
 
----
+**Strategy 2 — Greed / Extreme Greed: Segment-specific**
 
-## Notes & Limitations
-
-- **Leverage column** was not present in the dataset — leverage distribution analysis was skipped
-- Long/short ratio uses `+1` smoothing to avoid division by zero on days with no sell trades
-- Drawdown is a proxy (cumulative PnL based) — not a true peak-to-trough price drawdown
-- The trader data covers a specific date range — results may differ across different market cycles
+Consistent Winners should increase long bias and modestly scale position size during Greed days
+— this is when they produce their highest avg PnL. Inconsistent traders should keep sizing flat
+or reduce it, as their drawdown peaks during Greed regimes due to overconfident entries.
 
 ---
 
-*Submitted by: Nikhil Pandey*  
-*Assignment: Primetrade.ai Data Science Intern — Round 0*
+## Limitations
+
+- Leverage column not present in the dataset. Position size USD used as exposure proxy.
+- Drawdown is a cumulative PnL-based proxy, not true peak-to-trough price drawdown.
+- Long/short ratio uses +1 Laplace smoothing to handle zero-sell days.
+- Data covers a specific date range. Results may differ across other market cycles.
+- Segment thresholds use empirical medians from this dataset and are not universal.
+
